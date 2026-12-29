@@ -276,7 +276,7 @@ async function saveSessionAsPlan(sessionId) {
       sets: (item.sets || []).map(set => set.target || set.reps || '10'), restSec: item.restSec || 90
     }))
   };
-  showPlanEditor(plan);
+  return showPlanEditor(plan);
 }
 
 async function showSessionItemEditor(itemIndex) {
@@ -319,10 +319,10 @@ async function showVariantEditor(exerciseId, variantId = null) {
     hide.onclick = async () => { variant.hidden = !variant.hidden; await put('catalog', entry); modal.close(); await render(); }; modal.querySelector('.modal-actions').before(hide);
   }
 }
-function showPlanEditor(plan = null) {
+async function showPlanEditor(plan = null) {
   editingPlan = plan ? structuredClone(plan) : { id: id(), name: '', color: '#d5fa56', exercises: [] };
   editingPlan.color = safePlanColor(editingPlan.color);
-  renderPlanEditorModal();
+  return renderPlanEditorModal();
 }
 async function renderPlanEditorModal() {
   const existingModal = $('#modal'); if (existingModal.open) existingModal.close();
@@ -331,7 +331,13 @@ async function renderPlanEditorModal() {
   const colors = isPresetColor ? PLAN_COLORS : [{ hex: editingPlan.color, label: 'Attuale' }, ...PLAN_COLORS];
   const colorOptions = colors.map(color => `<button type="button" class="color-choice ${color.hex === editingPlan.color ? 'selected' : ''}" data-action="choose-plan-color" data-color="${color.hex}" aria-label="Colore ${esc(color.label)}" aria-pressed="${color.hex === editingPlan.color}"><span class="swatch" style="--swatch:${color.hex}"></span><small>${esc(color.label)}</small></button>`).join('');
   const modal = showModal(editingPlan.name ? 'Modifica scheda' : 'Nuova scheda', `<div class="stack"><div class="field"><label>Nome scheda</label><input class="input" id="planName" required value="${esc(editingPlan.name)}" placeholder="Es. Gambe A"></div><div class="field"><span class="label">Colore scheda</span><div class="palette" role="group" aria-label="Colori disponibili">${colorOptions}</div></div><div><div class="row between"><strong>Esercizi (${editingPlan.exercises.length})</strong><button type="button" class="btn small" data-action="plan-add-exercise">+ Aggiungi</button></div><div class="stack" style="margin-top:8px">${editingPlan.exercises.map((item, index) => `<div class="plan-item"><div class="details"><strong>${esc(byId.get(item.exerciseId)?.name || item.exerciseName || 'Esercizio')}</strong><span class="tiny muted">${esc(variantName(byId.get(item.exerciseId), item.variantId))} · ${item.sets.map(esc).join(' / ')}</span></div><button type="button" class="icon-action" data-action="plan-remove-item" data-index="${index}">×</button></div>`).join('') || '<p class="tiny muted">Aggiungi il primo esercizio.</p>'}</div></div></div>`, [{ label: 'Annulla', action: 'close' }, { label: 'Salva scheda', action: 'save-plan', primary: true }]);
-  modal.querySelector('[value="save-plan"]').addEventListener('click', async event => { event.preventDefault(); const name = $('#planName', modal).value.trim(); if (!name) return toast('Dai un nome alla scheda'); editingPlan.name = name; editingPlan.color = safePlanColor(editingPlan.color); await put('plans', editingPlan); modal.close(); editingPlan = null; await render(); toast('Scheda salvata'); });
+  modal.querySelector('[value="save-plan"]').addEventListener('click', async event => {
+    event.preventDefault();
+    try {
+      const name = $('#planName', modal)?.value.trim(); if (!name) { toast('Dai un nome alla scheda'); $('#planName', modal)?.focus(); return; }
+      editingPlan.name = name; editingPlan.color = safePlanColor(editingPlan.color); await put('plans', editingPlan); modal.close(); editingPlan = null; await render(); toast('Scheda salvata');
+    } catch (error) { console.error(error); toast('Non sono riuscito a salvare la scheda. Riprova.'); }
+  });
 }
 async function showCatalogPicker(target, itemIndex = null) {
   const catalog = (await all('catalog')).filter(exercise => !exercise.hidden);
@@ -339,14 +345,21 @@ async function showCatalogPicker(target, itemIndex = null) {
   const modal = showModal('Scegli esercizio', `<div class="field"><label>Esercizio e variante</label><select class="input" id="pickExercise"><option value="">Seleziona…</option>${options}</select></div><div class="grid2" style="margin-top:10px"><div class="field"><label>Serie</label><input class="input" id="pickSetCount" type="number" min="1" max="20" value="4"></div><div class="field"><label>Ripetizioni per serie</label><input class="input" id="pickReps" value="10-10-8-8" placeholder="10-10-8-8, 10/15 o MAX"></div></div><div class="field" style="margin-top:10px"><label>Recupero in secondi</label><input class="input" id="pickRest" type="number" min="0" max="900" value="90"></div>`, [{ label: 'Annulla', action: 'close' }, { label: 'Aggiungi', action: 'choose-catalog-item', primary: true }]);
   let pickerCompleted = false;
   if (target === 'plan') modal.addEventListener('close', () => { if (!pickerCompleted && editingPlan) renderPlanEditorModal(); }, { once: true });
-  modal.querySelector('[value="choose-catalog-item"]').addEventListener('click', async event => {
-    event.preventDefault(); const [exerciseId, variantId] = $('#pickExercise', modal).value.split('|'); if (!exerciseId) return toast('Scegli un esercizio');
-    const count = Math.max(1, Math.min(20, Number($('#pickSetCount', modal).value) || 4)); const targets = toRepTargets($('#pickReps', modal).value, count); const restSec = Number($('#pickRest', modal).value) || 90; const exercise = catalog.find(item => item.id === exerciseId); const label = variantName(exercise, variantId);
-    if (target === 'plan') { pickerCompleted = true; editingPlan.exercises.push({ exerciseId, variantId, exerciseName: exercise.name, variantName: label, sets: targets, restSec }); await renderPlanEditorModal(); }
-    else {
-      const session = await get('sessions', activeSessionId); const sets = await Promise.all(targets.map(async (rep, index) => { const previous = await previousSet(exerciseId, variantId, index); return { target: rep, weight: previous?.weight ?? '', reps: previous?.reps ?? '', done: false }; }));
-      session.items.push({ exerciseId, variantId, exerciseName: exercise.name, variantName: label, restSec, sets }); await put('sessions', session); modal.close(); await render();
-    }
+  const addButton = modal.querySelector('[value="choose-catalog-item"]');
+  addButton.addEventListener('click', async event => {
+    event.preventDefault(); addButton.disabled = true; addButton.textContent = 'Aggiungo…';
+    try {
+      const selected = $('#pickExercise', modal)?.value || ''; const [exerciseId, variantId] = selected.split('|');
+      if (!exerciseId) { toast('Seleziona un esercizio prima di aggiungerlo'); $('#pickExercise', modal)?.focus(); return; }
+      const count = Math.max(1, Math.min(20, Number($('#pickSetCount', modal)?.value) || 4)); const targets = toRepTargets($('#pickReps', modal)?.value, count); const restSec = Number($('#pickRest', modal)?.value) || 90; const exercise = catalog.find(item => item.id === exerciseId); if (!exercise) throw new Error('Esercizio non trovato'); const label = variantName(exercise, variantId);
+      if (target === 'plan') { pickerCompleted = true; editingPlan.exercises.push({ exerciseId, variantId, exerciseName: exercise.name, variantName: label, sets: targets, restSec }); await renderPlanEditorModal(); }
+      else {
+        const session = await get('sessions', activeSessionId); if (!session) throw new Error('Sessione non trovata');
+        const sets = await Promise.all(targets.map(async (rep, index) => { const previous = await previousSet(exerciseId, variantId, index); return { target: rep, weight: previous?.weight ?? '', reps: previous?.reps ?? '', done: false }; }));
+        session.items.push({ exerciseId, variantId, exerciseName: exercise.name, variantName: label, restSec, sets }); await put('sessions', session); modal.close(); await render();
+      }
+    } catch (error) { console.error(error); toast('Non sono riuscito ad aggiungere l’esercizio. Riprova.'); }
+    finally { addButton.disabled = false; addButton.textContent = 'Aggiungi'; }
   });
 }
 
