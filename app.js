@@ -104,7 +104,8 @@ function toast(message) {
 function showModal(title, body, buttons = [{ label: 'Chiudi', action: 'close' }]) {
   const modal = $('#modal');
   if (modal.open) modal.close();
-  modal.innerHTML = `<form method="dialog"><div class="row between"><h2>${esc(title)}</h2><button class="icon-action" value="close" formnovalidate aria-label="Chiudi">×</button></div>${body}<div class="modal-actions">${buttons.map(button => `<button class="btn ${button.primary ? 'primary' : ''} ${button.danger ? 'danger' : ''}" value="${esc(button.action)}" ${button.action === 'close' ? 'formnovalidate' : ''}>${esc(button.label)}</button>`).join('')}</div></form>`;
+  modal.innerHTML = `<form method="dialog" novalidate><div class="row between"><h2>${esc(title)}</h2><button type="button" class="icon-action" data-modal-close aria-label="Chiudi">×</button></div>${body}<div class="modal-actions">${buttons.map(button => button.action === 'close' ? `<button type="button" class="btn ${button.primary ? 'primary' : ''} ${button.danger ? 'danger' : ''}" data-modal-close>${esc(button.label)}</button>` : `<button type="submit" class="btn ${button.primary ? 'primary' : ''} ${button.danger ? 'danger' : ''}" value="${esc(button.action)}">${esc(button.label)}</button>`).join('')}</div></form>`;
+  modal.querySelectorAll('[data-modal-close]').forEach(button => button.addEventListener('click', event => { event.preventDefault(); modal.close(); }));
   modal.showModal(); return modal;
 }
 function setRoute(next) {
