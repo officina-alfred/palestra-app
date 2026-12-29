@@ -82,6 +82,11 @@ const catalogEntry = async (exerciseId, variantId) => {
 };
 function variantName(entry, variantId) { return entry?.variants.find(v => v.id === variantId)?.label || 'Variante rimossa'; }
 function fullName(exercise, variant) { return variant && variant !== 'Standard' ? `${exercise} · ${variant}` : exercise; }
+function dateLabel(date) { const [year, month, day] = String(date || today()).split('-'); return `${day}/${month}/${year}`; }
+function sessionNameFor(planName, color, date) {
+  const colorName = color ? PLAN_COLORS.find(item => item.hex.toLowerCase() === safePlanColor(color).toLowerCase())?.label || 'Personalizzato' : '';
+  return [planName || 'Allenamento', colorName, dateLabel(date)].filter(Boolean).join(' · ');
+}
 function toRepTargets(raw, count) {
   const value = String(raw || '10').trim();
   if (value.includes('/') || value.toUpperCase() === 'MAX') return Array.from({ length: count }, () => value.toUpperCase());
@@ -139,7 +144,7 @@ async function renderHome() {
   const plans = await all('plans');
   const active = activeSessionId && sessions.find(item => item.id === activeSessionId);
   return `<div class="page-head"><div><div class="eyebrow">Diario personale</div><h1>Oggi</h1><p class="subtitle">${new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div></div>
-    ${active ? `<section class="hero-card card"><div class="eyebrow">Sessione in corso</div><h2>${esc(active.name || 'Allenamento')}</h2><p class="subtitle">${esc(new Date(`${active.date}T12:00:00`).toLocaleDateString('it-IT'))} · salvataggio automatico</p><button class="btn primary" data-action="resume-session">Continua sessione →</button></section>` : `<section class="hero-card card"><div class="eyebrow">Pronto quando vuoi</div><h2>Fai contare ogni serie.</h2><p class="subtitle">Le tue schede e i tuoi progressi restano sul dispositivo.</p><button class="btn primary" data-action="new-session">＋ Inizia allenamento</button></section>`}
+    ${active ? `<section class="hero-card card"><div class="eyebrow">Sessione in corso</div><h2>${esc(active.name || 'Allenamento')}</h2><p class="subtitle">${esc(new Date(`${active.date}T12:00:00`).toLocaleDateString('it-IT'))} · salvataggio automatico</p><button class="btn primary" data-action="resume-session">Continua sessione →</button></section>` : `<section class="hero-card card"><div class="eyebrow">Pronto quando vuoi</div><h2>Fai contare ogni serie.</h2><p class="subtitle">Le tue schede e i tuoi progressi restano sul dispositivo.</p><button class="btn primary" data-action="choose-session-plan">+ Inizia allenamento</button></section>`}
     <div class="grid2"><article class="card"><div class="eyebrow">Allenamenti salvati</div><div style="font-size:27px;font-weight:850;margin-top:8px">${sessions.length}</div></article><article class="card"><div class="eyebrow">Le tue schede</div><div style="font-size:27px;font-weight:850;margin-top:8px">${plans.length}</div></article></div>
     <h2 class="section-title">Ultima attività</h2>${last ? `<article class="card row between"><div><strong>${esc(last.name || 'Allenamento')}</strong><div class="tiny muted">${esc(new Date(`${last.date}T12:00:00`).toLocaleDateString('it-IT'))}</div></div><button class="btn small" data-action="open-session" data-id="${last.id}">Apri</button></article>` : `<div class="empty">Ancora nessuna sessione. Crea una scheda o inizia un allenamento libero.</div>`}`;
 }
@@ -148,30 +153,33 @@ async function renderCatalog() {
   const entries = await all('catalog');
   const groups = ['Tutti', ...new Set(entries.map(entry => entry.group))];
   const filtered = entries.filter(entry => (catalogFilter === 'Tutti' || catalogFilter === '__nascosti' || entry.group === catalogFilter) && `${entry.name} ${entry.group} ${entry.variants.map(v => v.label).join(' ')}`.toLowerCase().includes(catalogQuery.toLowerCase()));
-  return `<div class="page-head"><div><div class="eyebrow">Movimenti e varianti</div><h1>Esercizi</h1></div><button class="btn primary small" data-action="add-exercise">＋ Aggiungi</button></div>
+  return `<div class="page-head"><div><div class="eyebrow">Movimenti e varianti</div><h1>Esercizi</h1></div><button class="btn primary small" data-action="add-exercise">+ Aggiungi</button></div>
     <div class="toolbar"><input class="input" id="catalogSearch" type="search" placeholder="Cerca esercizio o variante" value="${esc(catalogQuery)}"><button class="btn small" data-action="toggle-hidden">${catalogFilter === '__nascosti' ? 'Mostra visibili' : 'Mostra nascosti'}</button></div>
     <div class="filters">${groups.map(group => `<button class="filter ${catalogFilter === group ? 'active' : ''}" data-action="filter-group" data-value="${esc(group)}">${esc(group)}</button>`).join('')}</div>
-    <div class="stack">${filtered.filter(entry => catalogFilter === '__nascosti' ? entry.hidden : !entry.hidden).map(entry => `<article class="card"><div class="row between"><div><div class="eyebrow">${esc(entry.group)}${entry.hidden ? ' · nascosto' : ''}</div><strong>${esc(entry.name)}</strong></div><div class="row"><button class="icon-action" data-action="edit-exercise" data-id="${entry.id}" aria-label="Modifica">✎</button><button class="icon-action" data-action="hide-exercise" data-id="${entry.id}" aria-label="${entry.hidden ? 'Mostra' : 'Nascondi'}">${entry.hidden ? '◉' : '⊘'}</button></div></div><div class="filters">${entry.variants.map(variant => `<button class="filter" data-action="edit-variant" data-id="${entry.id}" data-variant="${variant.id}">${esc(variant.label)}${variant.hidden ? ' · nascosta' : ''}</button>`).join('')}<button class="filter" data-action="add-variant" data-id="${entry.id}">＋ Variante</button></div></article>`).join('') || `<div class="empty">Nessun esercizio trovato.</div>`}</div>`;
+    <div class="stack">${filtered.filter(entry => catalogFilter === '__nascosti' ? entry.hidden : !entry.hidden).map(entry => `<article class="card"><div class="row between"><div><div class="eyebrow">${esc(entry.group)}${entry.hidden ? ' · nascosto' : ''}</div><strong>${esc(entry.name)}</strong></div><div class="row"><button class="icon-action" data-action="edit-exercise" data-id="${entry.id}" aria-label="Modifica">✎</button><button class="icon-action" data-action="hide-exercise" data-id="${entry.id}" aria-label="${entry.hidden ? 'Mostra' : 'Nascondi'}">${entry.hidden ? '◉' : '⊘'}</button></div></div><div class="filters">${entry.variants.map(variant => `<button class="filter" data-action="edit-variant" data-id="${entry.id}" data-variant="${variant.id}">${esc(variant.label)}${variant.hidden ? ' · nascosta' : ''}</button>`).join('')}<button class="filter" data-action="add-variant" data-id="${entry.id}">+ Variante</button></div></article>`).join('') || `<div class="empty">Nessun esercizio trovato.</div>`}</div>`;
 }
 
 async function renderPlans() {
   const [plans, catalog] = await Promise.all([all('plans'), all('catalog')]);
   const byId = new Map(catalog.map(item => [item.id, item]));
-  return `<div class="page-head"><div><div class="eyebrow">Programmazione</div><h1>Schede</h1></div><button class="btn primary small" data-action="add-plan">＋ Crea</button></div>
+  return `<div class="page-head"><div><div class="eyebrow">Programmazione</div><h1>Schede</h1></div><button class="btn primary small" data-action="add-plan">+ Crea</button></div>
     ${plans.length ? plans.map(plan => `<article class="card"><div class="row between"><div class="row"><span class="dot" style="background:${safePlanColor(plan.color)}"></span><div><strong>${esc(plan.name)}</strong><div class="tiny muted">${plan.exercises.length} esercizi · ${plan.exercises.reduce((n, item) => n + item.sets.length, 0)} serie</div></div></div><div class="row"><button class="icon-action" data-action="edit-plan" data-id="${plan.id}" aria-label="Modifica scheda">✎</button><button class="icon-action" data-action="delete-plan" data-id="${plan.id}" aria-label="Elimina scheda">×</button></div></div><div class="stack" style="margin-top:12px">${plan.exercises.map((item, index) => { const exercise = byId.get(item.exerciseId); return `<div class="plan-item"><span class="pill">${index + 1}</span><div class="details"><strong>${esc(exercise?.name || 'Esercizio rimosso')}</strong><span class="tiny muted">${esc(variantName(exercise, item.variantId))} · ${item.sets.map(esc).join(' / ')} rip · recupero ${item.restSec}s</span></div><div class="stack" style="gap:3px"><button class="icon-action" data-action="move-plan-item" data-id="${plan.id}" data-index="${index}" data-delta="-1" aria-label="Sposta su">↑</button><button class="icon-action" data-action="move-plan-item" data-id="${plan.id}" data-index="${index}" data-delta="1" aria-label="Sposta giù">↓</button></div></div>`; }).join('')}</div><button class="btn primary full" style="margin-top:14px" data-action="start-plan" data-id="${plan.id}">Avvia questa scheda →</button></article>`).join('') : `<div class="empty">Crea la prima scheda e scegli esercizi e serie.</div>`}`;
 }
 
 async function renderSession() {
-  const sessions = (await all('sessions')).sort((a, b) => b.date.localeCompare(a.date));
+  const [savedSessions, plans] = await Promise.all([all('sessions'), all('plans')]);
+  const sessions = savedSessions.sort((a, b) => b.date.localeCompare(a.date));
   const current = activeSessionId ? sessions.find(session => session.id === activeSessionId) : null;
-  if (!current) return `<div class="page-head"><div><div class="eyebrow">Registro</div><h1>Sessione</h1></div></div><button class="btn primary full" data-action="new-session">＋ Inizia allenamento libero</button><h2 class="section-title">Sessioni recenti</h2>${sessions.length ? sessions.map(session => `<article class="card row between"><div><strong>${esc(session.name || 'Allenamento')}</strong><div class="tiny muted">${esc(new Date(`${session.date}T12:00:00`).toLocaleDateString('it-IT'))} · ${session.items.length} esercizi</div></div><div class="row"><button class="btn small" data-action="open-session" data-id="${session.id}">Apri</button><button class="icon-action" data-action="delete-session" data-id="${session.id}" aria-label="Elimina sessione">×</button></div></article>`).join('') : `<div class="empty" style="margin-top:12px">Le sessioni che salvi compariranno qui.</div>`}`;
+  if (!current) return `<div class="page-head"><div><div class="eyebrow">Programmi e storico</div><h1>Sessione</h1></div></div>
+    <h2 class="section-title" style="margin-top:0">Le mie schede</h2>${plans.length ? `<div class="stack">${plans.map(plan => `<article class="card row between"><div class="row"><span class="dot" style="background:${safePlanColor(plan.color)}"></span><div><strong>${esc(plan.name)}</strong><div class="tiny muted">${plan.exercises.length} esercizi · ${plan.exercises.reduce((total, item) => total + item.sets.length, 0)} serie</div></div></div><button class="btn primary small" data-action="start-plan" data-id="${plan.id}">Avvia</button></article>`).join('')}</div>` : `<div class="empty">Non hai ancora schede. Creane una dalla sezione Schede.</div>`}
+    <button class="btn full" style="margin-top:12px" data-action="new-session">＋ Allenamento libero</button>
+    <h2 class="section-title">Sessioni recenti</h2>${sessions.length ? `<div class="stack">${sessions.map(session => `<article class="card"><strong>${esc(session.name || 'Allenamento')}</strong><div class="tiny muted">${esc(dateLabel(session.date))} · ${(session.items || []).length} esercizi</div><div class="row" style="flex-wrap:wrap;margin-top:12px"><button class="btn primary small" data-action="repeat-session" data-id="${session.id}">Ripeti</button><button class="btn small" data-action="session-as-plan" data-id="${session.id}">Salva come scheda</button><button class="btn small" data-action="open-session" data-id="${session.id}">Apri</button><button class="icon-action" data-action="delete-session" data-id="${session.id}" aria-label="Elimina sessione">×</button></div></article>`).join('')}</div>` : `<div class="empty">Le sessioni che salvi compariranno qui.</div>`}`;
   const catalog = await all('catalog'); const byId = new Map(catalog.map(item => [item.id, item]));
-  return `<div class="page-head"><div><div class="eyebrow">Salvataggio automatico</div><h1>Allenamento</h1></div><button class="btn small" data-action="finish-session">Fine</button></div>
+  return `<div class="page-head"><div><div class="eyebrow">${esc(current.sourcePlanName ? `Copia di ${current.sourcePlanName}` : 'Allenamento libero')} · salvataggio automatico</div><h1>Allenamento</h1></div><button class="btn small" data-action="finish-session">Fine</button></div>
     <div class="grid2"><div class="field"><label for="sessionName">Nome</label><input class="input" id="sessionName" value="${esc(current.name)}" placeholder="Es. Push day"></div><div class="field"><label for="sessionDate">Data</label><input class="input" id="sessionDate" type="date" value="${esc(current.date)}"></div></div>
-    <h2 class="section-title">Esercizi</h2>${current.items.map((item, itemIndex) => { const exercise = byId.get(item.exerciseId); const variant = variantName(exercise, item.variantId); return `<article class="card"><div class="row between"><div><div class="eyebrow">${itemIndex + 1} · ${esc(exercise?.group || 'Esercizio')}</div><strong>${esc(fullName(exercise?.name || item.exerciseName || 'Esercizio rimosso', variant))}</strong></div><button class="icon-action" data-action="session-rest" data-item="${itemIndex}" aria-label="Imposta recupero">⏱</button></div><div class="series-head" style="margin-top:14px"><span>#</span><span>Kg</span><span>Rip</span><span>✓</span></div>${item.sets.map((set, setIndex) => `<div class="series"><span class="tiny muted">${setIndex + 1}<small>/${esc(set.target || 'MAX')}</small></span><input class="input" type="number" min="0" step="0.25" inputmode="decimal" placeholder="kg" value="${esc(set.weight)}" data-session-item="${itemIndex}" data-set="${setIndex}" data-field="weight" aria-label="Peso serie ${setIndex + 1}"><input class="input" type="text" inputmode="numeric" placeholder="${esc(set.target || 'MAX')}" value="${esc(set.reps)}" data-session-item="${itemIndex}" data-set="${setIndex}" data-field="reps" aria-label="Ripetizioni serie ${setIndex + 1}"><input class="check" type="checkbox" ${set.done ? 'checked' : ''} data-session-item="${itemIndex}" data-set="${setIndex}" data-field="done" aria-label="Completa serie ${setIndex + 1}"></div>`).join('')}<div class="tiny muted">Recupero: ${item.restSec || 90} secondi</div></article>`; }).join('') || `<div class="empty">Aggiungi esercizi a questa sessione.</div>`}
-    <button class="btn full" data-action="session-add-exercise">＋ Aggiungi esercizio</button><div class="field" style="margin-top:18px"><label for="sessionNotes">Note</label><textarea id="sessionNotes" placeholder="Come ti sei sentito?">${esc(current.notes || '')}</textarea></div><p class="tiny muted">Modifiche salvate automaticamente sul dispositivo.</p>`;
+    <h2 class="section-title">Esercizi</h2>${current.items.map((item, itemIndex) => { const exercise = byId.get(item.exerciseId); const variant = variantName(exercise, item.variantId); return `<article class="card"><div class="row between"><div><div class="eyebrow">${itemIndex + 1} · ${esc(exercise?.group || 'Esercizio')}</div><strong>${esc(fullName(exercise?.name || item.exerciseName || 'Esercizio rimosso', variant))}</strong></div><div class="row"><button class="icon-action" data-action="move-session-item" data-item="${itemIndex}" data-delta="-1" aria-label="Sposta esercizio su" ${itemIndex === 0 ? 'disabled' : ''}>↑</button><button class="icon-action" data-action="move-session-item" data-item="${itemIndex}" data-delta="1" aria-label="Sposta esercizio giù" ${itemIndex === current.items.length - 1 ? 'disabled' : ''}>↓</button><button class="icon-action" data-action="edit-session-item" data-item="${itemIndex}" aria-label="Modifica esercizio e serie">✎</button><button class="icon-action" data-action="remove-session-item" data-item="${itemIndex}" aria-label="Rimuovi esercizio">×</button></div></div><div class="series-head" style="margin-top:14px"><span>#</span><span>Kg</span><span>Rip</span><span>✓</span></div>${item.sets.map((set, setIndex) => `<div class="series"><span class="tiny muted">${setIndex + 1}<small>/${esc(set.target || 'MAX')}</small></span><input class="input" type="number" min="0" step="0.25" inputmode="decimal" placeholder="kg" value="${esc(set.weight)}" data-session-item="${itemIndex}" data-set="${setIndex}" data-field="weight" aria-label="Peso serie ${setIndex + 1}"><input class="input" type="text" inputmode="numeric" placeholder="${esc(set.target || 'MAX')}" value="${esc(set.reps)}" data-session-item="${itemIndex}" data-set="${setIndex}" data-field="reps" aria-label="Ripetizioni serie ${setIndex + 1}"><input class="check" type="checkbox" ${set.done ? 'checked' : ''} data-session-item="${itemIndex}" data-set="${setIndex}" data-field="done" aria-label="Completa serie ${setIndex + 1}"></div>`).join('')}<div class="tiny muted">Recupero: ${item.restSec || 90} secondi</div></article>`; }).join('') || `<div class="empty">Aggiungi esercizi a questa sessione.</div>`}
+    <button class="btn full" data-action="session-add-exercise">＋ Aggiungi esercizio</button><div class="field" style="margin-top:18px"><label for="sessionNotes">Note</label><textarea id="sessionNotes" placeholder="Come ti sei sentito?">${esc(current.notes || '')}</textarea></div><p class="tiny muted">Modifiche salvate automaticamente sul dispositivo. Le modifiche valgono solo per questa sessione.</p>`;
 }
-
 function renderBackup() {
   return `<div class="page-head"><div><div class="eyebrow">I tuoi dati restano tuoi</div><h1>Backup</h1></div></div><div class="card"><h2 style="margin:0 0 7px">Esporta tutto</h2><p class="subtitle">Scarica catalogo, schede, sessioni e preferenze in un file JSON.</p><button class="btn primary full" data-action="export">Esporta backup JSON</button></div><div class="card"><h2 style="margin:0 0 7px">Importa backup</h2><p class="subtitle">L’importazione sostituisce i dati presenti sul dispositivo. Prima verrà chiesta conferma.</p><label class="btn full" for="importFile">Scegli file JSON</label><input id="importFile" type="file" accept="application/json,.json" class="hidden"></div><div class="card warning"><div class="eyebrow">Dove sono i dati?</div><p class="subtitle">Allenamenti e impostazioni vengono salvati in IndexedDB su questo dispositivo. Il repository contiene solo l’app e il catalogo iniziale.</p></div>`;
 }
@@ -210,7 +218,11 @@ async function previousSet(exerciseId, variantId, setIndex) {
 }
 async function newSession(planId = null) {
   let plan = planId ? await get('plans', planId) : null;
-  const session = { id: id(), name: plan?.name || '', date: today(), notes: '', items: [] };
+  const date = today();
+  const sourcePlanName = plan?.name || 'Allenamento libero';
+  const planColor = plan?.color ? safePlanColor(plan.color) : null;
+  const name = sessionNameFor(sourcePlanName, planColor, date);
+  const session = { id: id(), name, autoName: name, date, notes: '', sourcePlanId: plan?.id || null, sourcePlanName, planColor, items: [] };
   if (plan) {
     for (const item of plan.exercises) {
       session.items.push({ exerciseId: item.exerciseId, variantId: item.variantId, exerciseName: item.exerciseName, restSec: item.restSec || 90, sets: await Promise.all(item.sets.map(async target => { const prev = await previousSet(item.exerciseId, item.variantId, 0); return { target, weight: prev?.weight ?? '', reps: prev?.reps ?? '', done: false }; })) });
@@ -222,8 +234,64 @@ async function newSession(planId = null) {
 }
 async function saveSessionFromUI() {
   const session = await get('sessions', activeSessionId); if (!session) return;
-  session.name = $('#sessionName')?.value || ''; session.date = $('#sessionDate')?.value || today(); session.notes = $('#sessionNotes')?.value || '';
+  const nameInput = $('#sessionName');
+  const dateInput = $('#sessionDate');
+  const nextDate = dateInput?.value || today();
+  if (nextDate !== session.date && session.autoName && session.name === session.autoName) {
+    session.name = sessionNameFor(session.sourcePlanName, session.planColor, nextDate);
+    session.autoName = session.name;
+    if (nameInput) nameInput.value = session.name;
+  } else {
+    session.name = nameInput?.value || '';
+  }
+  session.date = nextDate; session.notes = $('#sessionNotes')?.value || '';
   await put('sessions', session);
+}
+
+async function repeatSession(sessionId) {
+  const source = await get('sessions', sessionId); if (!source) return;
+  const date = today();
+  const sourcePlanName = source.sourcePlanName || source.name || 'Allenamento';
+  const planColor = source.planColor ? safePlanColor(source.planColor) : null;
+  const name = sessionNameFor(sourcePlanName, planColor, date);
+  const session = {
+    id: id(), name, autoName: name, date, notes: '', sourcePlanId: source.sourcePlanId || null,
+    sourcePlanName, planColor,
+    items: (source.items || []).map(item => ({
+      ...structuredClone(item),
+      sets: (item.sets || []).map(set => ({ target: set.target || set.reps || '10', weight: set.weight || '', reps: set.reps || '', done: false }))
+    }))
+  };
+  await put('sessions', session); activeSessionId = session.id; setRoute('sessione');
+}
+
+async function saveSessionAsPlan(sessionId) {
+  const session = await get('sessions', sessionId); if (!session) return;
+  const plan = {
+    id: id(), name: session.sourcePlanName || session.name || 'Scheda da sessione',
+    color: session.planColor ? safePlanColor(session.planColor) : PLAN_COLORS[0].hex,
+    exercises: (session.items || []).map(item => ({
+      exerciseId: item.exerciseId, variantId: item.variantId,
+      exerciseName: item.exerciseName, variantName: item.variantName,
+      sets: (item.sets || []).map(set => set.target || set.reps || '10'), restSec: item.restSec || 90
+    }))
+  };
+  showPlanEditor(plan);
+}
+
+async function showSessionItemEditor(itemIndex) {
+  const session = await get('sessions', activeSessionId); const item = session?.items[itemIndex]; if (!item) return;
+  const targetValues = item.sets.map(set => set.target || '10');
+  const targetText = targetValues.every(value => value === targetValues[0]) ? (targetValues[0] || '10') : targetValues.join('-');
+  const modal = showModal('Modifica esercizio della sessione', `<p class="subtitle">Le modifiche valgono solo per questa sessione, la scheda originale resta invariata.</p><div class="grid2"><div class="field"><label>Numero di serie</label><input class="input" id="editSessionSetCount" type="number" min="1" max="20" value="${item.sets.length}"></div><div class="field"><label>Ripetizioni per serie</label><input class="input" id="editSessionTargets" value="${esc(targetText)}" placeholder="10-10-8-8, 10/15 o MAX"></div></div><div class="field" style="margin-top:10px"><label>Recupero in secondi</label><input class="input" id="editSessionRest" type="number" min="0" max="900" value="${Number(item.restSec) || 90}"></div>`, [{ label: 'Annulla', action: 'close' }, { label: 'Salva modifiche', action: 'save-session-item', primary: true }]);
+  modal.querySelector('[value="save-session-item"]').addEventListener('click', async event => {
+    event.preventDefault();
+    const count = Math.max(1, Math.min(20, Number($('#editSessionSetCount', modal).value) || 1));
+    const targets = toRepTargets($('#editSessionTargets', modal).value, count);
+    item.sets = targets.map((target, index) => ({ ...(item.sets[index] || {}), target, weight: item.sets[index]?.weight || '', reps: item.sets[index]?.reps || '', done: item.sets[index]?.done || false }));
+    item.restSec = Number($('#editSessionRest', modal).value) || 90;
+    await put('sessions', session); modal.close(); await render();
+  });
 }
 
 let editingPlan = null;
@@ -262,8 +330,8 @@ async function renderPlanEditorModal() {
   const isPresetColor = PLAN_COLORS.some(color => color.hex === editingPlan.color);
   const colors = isPresetColor ? PLAN_COLORS : [{ hex: editingPlan.color, label: 'Attuale' }, ...PLAN_COLORS];
   const colorOptions = colors.map(color => `<button type="button" class="color-choice ${color.hex === editingPlan.color ? 'selected' : ''}" data-action="choose-plan-color" data-color="${color.hex}" aria-label="Colore ${esc(color.label)}" aria-pressed="${color.hex === editingPlan.color}"><span class="swatch" style="--swatch:${color.hex}"></span><small>${esc(color.label)}</small></button>`).join('');
-  const modal = showModal(editingPlan.name ? 'Modifica scheda' : 'Nuova scheda', `<div class="stack"><div class="field"><label>Nome scheda</label><input class="input" id="planName" required value="${esc(editingPlan.name)}" placeholder="Es. Gambe A"></div><div class="field"><span class="label">Colore scheda</span><div class="palette" role="group" aria-label="Colori disponibili">${colorOptions}</div></div><div><div class="row between"><strong>Esercizi (${editingPlan.exercises.length})</strong><button type="button" class="btn small" data-action="plan-add-exercise">＋ Aggiungi</button></div><div class="stack" style="margin-top:8px">${editingPlan.exercises.map((item, index) => `<div class="plan-item"><div class="details"><strong>${esc(byId.get(item.exerciseId)?.name || item.exerciseName || 'Esercizio')}</strong><span class="tiny muted">${esc(variantName(byId.get(item.exerciseId), item.variantId))} · ${item.sets.map(esc).join(' / ')}</span></div><button type="button" class="icon-action" data-action="plan-remove-item" data-index="${index}">×</button></div>`).join('') || '<p class="tiny muted">Aggiungi il primo esercizio.</p>'}</div></div></div>`, [{ label: 'Annulla', action: 'close' }, { label: 'Salva scheda', action: 'save-plan', primary: true }]);
-  modal.querySelector('[value="save-plan"]').addEventListener('click', async event => { event.preventDefault(); const name = $('#planName', modal).value.trim(); if (!name) return toast('Dai un nome alla scheda'); editingPlan.name = name; editingPlan.color = $('#planColor', modal).value; await put('plans', editingPlan); modal.close(); editingPlan = null; await render(); toast('Scheda salvata'); });
+  const modal = showModal(editingPlan.name ? 'Modifica scheda' : 'Nuova scheda', `<div class="stack"><div class="field"><label>Nome scheda</label><input class="input" id="planName" required value="${esc(editingPlan.name)}" placeholder="Es. Gambe A"></div><div class="field"><span class="label">Colore scheda</span><div class="palette" role="group" aria-label="Colori disponibili">${colorOptions}</div></div><div><div class="row between"><strong>Esercizi (${editingPlan.exercises.length})</strong><button type="button" class="btn small" data-action="plan-add-exercise">+ Aggiungi</button></div><div class="stack" style="margin-top:8px">${editingPlan.exercises.map((item, index) => `<div class="plan-item"><div class="details"><strong>${esc(byId.get(item.exerciseId)?.name || item.exerciseName || 'Esercizio')}</strong><span class="tiny muted">${esc(variantName(byId.get(item.exerciseId), item.variantId))} · ${item.sets.map(esc).join(' / ')}</span></div><button type="button" class="icon-action" data-action="plan-remove-item" data-index="${index}">×</button></div>`).join('') || '<p class="tiny muted">Aggiungi il primo esercizio.</p>'}</div></div></div>`, [{ label: 'Annulla', action: 'close' }, { label: 'Salva scheda', action: 'save-plan', primary: true }]);
+  modal.querySelector('[value="save-plan"]').addEventListener('click', async event => { event.preventDefault(); const name = $('#planName', modal).value.trim(); if (!name) return toast('Dai un nome alla scheda'); editingPlan.name = name; editingPlan.color = safePlanColor(editingPlan.color); await put('plans', editingPlan); modal.close(); editingPlan = null; await render(); toast('Scheda salvata'); });
 }
 async function showCatalogPicker(target, itemIndex = null) {
   const catalog = (await all('catalog')).filter(exercise => !exercise.hidden);
@@ -299,8 +367,11 @@ async function importBackup(file) {
 async function handleAction(button) {
   const action = button.dataset.action;
   if (action === 'new-session') return newSession();
+  if (action === 'choose-session-plan') return setRoute('sessione');
   if (action === 'resume-session') return setRoute('sessione');
   if (action === 'start-plan') return newSession(button.dataset.id);
+  if (action === 'repeat-session') return repeatSession(button.dataset.id);
+  if (action === 'session-as-plan') return saveSessionAsPlan(button.dataset.id);
   if (action === 'open-session') { activeSessionId = button.dataset.id; return setRoute('sessione'); }
   if (action === 'finish-session') { await saveSessionFromUI(); activeSessionId = null; setRoute('home'); toast('Sessione salvata'); return; }
   if (action === 'add-exercise') return showExerciseEditor();
@@ -317,6 +388,18 @@ async function handleAction(button) {
   if (action === 'move-plan-item') { const plan = await get('plans', button.dataset.id); const from = Number(button.dataset.index); const to = from + Number(button.dataset.delta); if (to >= 0 && to < plan.exercises.length) { [plan.exercises[from], plan.exercises[to]] = [plan.exercises[to], plan.exercises[from]]; await put('plans', plan); await render(); } return; }
   if (action === 'plan-add-exercise') return showCatalogPicker('plan');
   if (action === 'plan-remove-item') { editingPlan.exercises.splice(Number(button.dataset.index), 1); return renderPlanEditorModal(); }
+  if (action === 'edit-session-item') return showSessionItemEditor(Number(button.dataset.item));
+  if (action === 'move-session-item') {
+    const session = await get('sessions', activeSessionId); const from = Number(button.dataset.item); const to = from + Number(button.dataset.delta);
+    if (session && to >= 0 && to < session.items.length) { [session.items[from], session.items[to]] = [session.items[to], session.items[from]]; await put('sessions', session); await render(); }
+    return;
+  }
+  if (action === 'remove-session-item') {
+    const itemIndex = Number(button.dataset.item); const session = await get('sessions', activeSessionId); if (!session?.items[itemIndex]) return;
+    const modal = showModal('Rimuovere esercizio?', '<p class="subtitle">Verrà rimosso solo da questa sessione. La scheda salvata non cambia.</p>', [{ label: 'Annulla', action: 'close' }, { label: 'Rimuovi', action: 'confirm-remove-session-item', danger: true }]);
+    modal.querySelector('[value="confirm-remove-session-item"]').addEventListener('click', async event => { event.preventDefault(); session.items.splice(itemIndex, 1); await put('sessions', session); modal.close(); await render(); });
+    return;
+  }
   if (action === 'session-add-exercise') return showCatalogPicker('session');
   if (action === 'session-rest') { const session = await get('sessions', activeSessionId); const item = session.items[Number(button.dataset.item)]; const modal = showModal('Recupero', `<div class="field"><label>Secondi dopo ogni serie</label><input class="input" id="restSeconds" type="number" min="0" max="900" value="${Number(item.restSec) || 90}"></div>`, [{ label: 'Annulla', action: 'close' }, { label: 'Salva', action: 'save-rest', primary: true }]); modal.querySelector('[value="save-rest"]').addEventListener('click', async event => { event.preventDefault(); item.restSec = Number($('#restSeconds', modal).value) || 90; await put('sessions', session); modal.close(); await render(); }); return; }
   if (action === 'delete-session') { pendingDeletion = { type: 'session', id: button.dataset.id }; const modal = showModal('Eliminare la sessione?', '<p class="subtitle">La sessione verrà rimossa da questo dispositivo.</p>', [{ label: 'Annulla', action: 'close' }, { label: 'Elimina', action: 'confirm-delete', danger: true }]); modal.querySelector('[value="confirm-delete"]').addEventListener('click', async event => { event.preventDefault(); await remove('sessions', pendingDeletion.id); if (activeSessionId === pendingDeletion.id) activeSessionId = null; pendingDeletion = null; modal.close(); await render(); }); return; }
