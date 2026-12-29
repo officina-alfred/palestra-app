@@ -107,10 +107,13 @@ function toast(message) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => node.classList.remove('show'), 2200);
 }
 function bindActions(root) {
-  root.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', event => {
+  root.querySelectorAll('[data-action]').forEach(button => {
+    if (button.dataset.action === 'plan-add-exercise') return;
+    button.addEventListener('click', event => {
     event.preventDefault(); event.stopPropagation();
     handleAction(button).catch(error => { console.error(error); toast('Non è stato possibile completare l’azione'); });
-  }));
+    });
+  });
 }
 function showModal(title, body, buttons = [{ label: 'Chiudi', action: 'close' }]) {
   const modal = $('#modal');
@@ -325,7 +328,7 @@ async function showPlanEditor(plan = null) {
   return renderPlanEditorModal();
 }
 async function renderPlanEditorModal() {
-  const existingModal = $('#modal'); if (existingModal.open) existingModal.close();
+  const existingModal = $('#modal'); if (existingModal.open) { existingModal.close(); await new Promise(resolve => setTimeout(resolve, 0)); }
   const catalog = await all('catalog'); const byId = new Map(catalog.map(item => [item.id, item]));
   const isPresetColor = PLAN_COLORS.some(color => color.hex === editingPlan.color);
   const colors = isPresetColor ? PLAN_COLORS : [{ hex: editingPlan.color, label: 'Attuale' }, ...PLAN_COLORS];
@@ -338,8 +341,18 @@ async function renderPlanEditorModal() {
       editingPlan.name = name; editingPlan.color = safePlanColor(editingPlan.color); await put('plans', editingPlan); modal.close(); editingPlan = null; await render(); toast('Scheda salvata');
     } catch (error) { console.error(error); toast('Non sono riuscito a salvare la scheda. Riprova.'); }
   });
+  const addExerciseButton = modal.querySelector('[data-action="plan-add-exercise"]');
+  addExerciseButton?.addEventListener('click', async event => {
+    event.preventDefault(); event.stopPropagation();
+    addExerciseButton.disabled = true; addExerciseButton.textContent = 'Apro catalogo…';
+    try { await showCatalogPicker('plan'); }
+    catch (error) { console.error(error); toast('Non riesco ad aprire il catalogo. Riprova.'); }
+    finally { addExerciseButton.disabled = false; addExerciseButton.textContent = '+ Aggiungi'; }
+  });
 }
 async function showCatalogPicker(target, itemIndex = null) {
+  const previousModal = $('#modal');
+  if (previousModal.open) { previousModal.close(); await new Promise(resolve => setTimeout(resolve, 0)); }
   const catalog = (await all('catalog')).filter(exercise => !exercise.hidden);
   const options = catalog.flatMap(exercise => exercise.variants.filter(variant => !variant.hidden).map(variant => `<option value="${exercise.id}|${variant.id}">${esc(exercise.group)} · ${esc(fullName(exercise.name, variant.label))}</option>`)).join('');
   const modal = showModal('Scegli esercizio', `<div class="field"><label>Esercizio e variante</label><select class="input" id="pickExercise"><option value="">Seleziona…</option>${options}</select></div><div class="grid2" style="margin-top:10px"><div class="field"><label>Serie</label><input class="input" id="pickSetCount" type="number" min="1" max="20" value="4"></div><div class="field"><label>Ripetizioni per serie</label><input class="input" id="pickReps" value="10-10-8-8" placeholder="10-10-8-8, 10/15 o MAX"></div></div><div class="field" style="margin-top:10px"><label>Recupero in secondi</label><input class="input" id="pickRest" type="number" min="0" max="900" value="90"></div>`, [{ label: 'Annulla', action: 'close' }, { label: 'Aggiungi', action: 'choose-catalog-item', primary: true }]);
