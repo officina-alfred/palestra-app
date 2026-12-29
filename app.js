@@ -355,13 +355,23 @@ async function showCatalogPicker(target, itemIndex = null) {
   if (previousModal.open) { previousModal.close(); await new Promise(resolve => setTimeout(resolve, 0)); }
   const catalog = (await all('catalog')).filter(exercise => !exercise.hidden);
   const entries = catalog.flatMap(exercise => exercise.variants.filter(variant => !variant.hidden).map(variant => ({ value: `${exercise.id}|${variant.id}`, search: `${exercise.group} ${exercise.name} ${variant.label}`.toLocaleLowerCase('it-IT'), label: `${exercise.group} · ${fullName(exercise.name, variant.label)}` })));
-  const optionsFor = query => entries.filter(item => item.search.includes(query)).map(item => `<option value="${item.value}">${esc(item.label)}</option>`).join('');
-  const modal = showModal('Scegli esercizio', `<div class="field"><label for="pickSearch">Cerca esercizio</label><input class="input" id="pickSearch" type="search" placeholder="Es. squat, pettorali…" autocomplete="off"><span class="tiny muted" id="pickSearchCount" aria-live="polite">${entries.length} risultati</span></div><div class="field" style="margin-top:10px"><label for="pickExercise">Esercizio e variante</label><select class="input" id="pickExercise"><option value="">Seleziona…</option>${optionsFor('')}</select></div><div class="grid2" style="margin-top:10px"><div class="field"><label>Serie</label><input class="input" id="pickSetCount" type="number" min="1" max="20" value="4"></div><div class="field"><label>Ripetizioni per serie</label><input class="input" id="pickReps" value="10-10-8-8" placeholder="10-10-8-8, 10/15 o MAX"></div></div><div class="field" style="margin-top:10px"><label>Recupero in secondi</label><input class="input" id="pickRest" type="number" min="0" max="900" value="90"></div>`, [{ label: 'Annulla', action: 'close' }, { label: 'Aggiungi', action: 'choose-catalog-item', primary: true }]);
-  const search = $('#pickSearch', modal); const exerciseSelect = $('#pickExercise', modal); const searchCount = $('#pickSearchCount', modal);
-  search.addEventListener('input', () => {
+  let selectedExercise = '';
+  const optionsFor = query => {
+    const matches = entries.filter(item => item.search.includes(query));
+    return matches.length ? matches.map(item => `<button type="button" class="exercise-option ${item.value === selectedExercise ? 'selected' : ''}" role="option" aria-selected="${item.value === selectedExercise}" data-exercise-value="${item.value}">${esc(item.label)}</button>`).join('') : '<div class="exercise-search-empty">Nessun esercizio trovato</div>';
+  };
+  const modal = showModal('Scegli esercizio', `<div class="field"><label for="pickSearch">Cerca esercizio</label><input class="input" id="pickSearch" type="search" placeholder="Es. squat, pettorali…" autocomplete="off"><span class="tiny muted" id="pickSearchCount" aria-live="polite">${entries.length} risultati</span></div><div class="field" style="margin-top:10px"><span class="label">Esercizio e variante</span><div class="exercise-picker-list" id="pickExerciseList" role="listbox" aria-label="Esercizi disponibili">${optionsFor('')}</div></div><div class="grid2" style="margin-top:10px"><div class="field"><label>Serie</label><input class="input" id="pickSetCount" type="number" min="1" max="20" value="4"></div><div class="field"><label>Ripetizioni per serie</label><input class="input" id="pickReps" value="10-10-8-8" placeholder="10-10-8-8, 10/15 o MAX"></div></div><div class="field" style="margin-top:10px"><label>Recupero in secondi</label><input class="input" id="pickRest" type="number" min="0" max="900" value="90"></div>`, [{ label: 'Annulla', action: 'close' }, { label: 'Aggiungi', action: 'choose-catalog-item', primary: true }]);
+  const search = $('#pickSearch', modal); const exerciseList = $('#pickExerciseList', modal); const searchCount = $('#pickSearchCount', modal);
+  const updateExerciseList = () => {
     const query = search.value.trim().toLocaleLowerCase('it-IT'); const matches = entries.filter(item => item.search.includes(query));
-    exerciseSelect.innerHTML = `<option value="">${matches.length ? 'Seleziona…' : 'Nessun esercizio trovato'}</option>${optionsFor(query)}`;
+    exerciseList.innerHTML = optionsFor(query);
     searchCount.textContent = `${matches.length} ${matches.length === 1 ? 'risultato' : 'risultati'}`;
+  };
+  search.addEventListener('input', updateExerciseList);
+  exerciseList.addEventListener('click', event => {
+    const option = event.target.closest('[data-exercise-value]'); if (!option) return;
+    selectedExercise = option.dataset.exerciseValue; updateExerciseList();
+    exerciseList.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   });
   let pickerCompleted = false;
   if (target === 'plan') modal.addEventListener('close', () => { if (!pickerCompleted && editingPlan) renderPlanEditorModal(); }, { once: true });
@@ -369,8 +379,8 @@ async function showCatalogPicker(target, itemIndex = null) {
   addButton.addEventListener('click', async event => {
     event.preventDefault(); addButton.disabled = true; addButton.textContent = 'Aggiungo…';
     try {
-      const selected = $('#pickExercise', modal)?.value || ''; const [exerciseId, variantId] = selected.split('|');
-      if (!exerciseId) { toast('Seleziona un esercizio prima di aggiungerlo'); $('#pickExercise', modal)?.focus(); return; }
+      const [exerciseId, variantId] = selectedExercise.split('|');
+      if (!exerciseId) { toast('Seleziona un esercizio prima di aggiungerlo'); search.focus(); return; }
       const count = Math.max(1, Math.min(20, Number($('#pickSetCount', modal)?.value) || 4)); const targets = toRepTargets($('#pickReps', modal)?.value, count); const restSec = Number($('#pickRest', modal)?.value) || 90; const exercise = catalog.find(item => item.id === exerciseId); if (!exercise) throw new Error('Esercizio non trovato'); const label = variantName(exercise, variantId);
       if (target === 'plan') { pickerCompleted = true; editingPlan.exercises.push({ exerciseId, variantId, exerciseName: exercise.name, variantName: label, sets: targets, restSec }); await renderPlanEditorModal(); }
       else {
