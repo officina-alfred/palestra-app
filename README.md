@@ -1,4 +1,6 @@
-# Ferro
+# palestra-app
+
+Ferro — diario allenamenti personale.
 
 PWA in italiano per registrare allenamenti personali. È una pagina statica: non usa backend, login, analytics o servizi a pagamento. Schede, sessioni e modifiche al catalogo si salvano in IndexedDB nel browser del dispositivo.
 
